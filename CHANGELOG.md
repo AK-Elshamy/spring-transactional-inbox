@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again
+  under their original id and headers, so consumers skip what they have consumed; replays are logged as
+  `event.replayed` and counted in `event_replays_total` (#76, #77, #78, #79, #80, @dmitriy-iliyov)
 - Send timing in `notification-service`: `notifications.send.duration` times each SMTP send, tagged
   `outcome=sent` or `outcome=failed`, with a percentile histogram so Prometheus can compute p95
   (#43, @trangb2306688-create)
