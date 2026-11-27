@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.github.dmitriyiliyov.oncebox.core.outbox.OutboxPropertiesHolder;
 import io.github.dmitriyiliyov.oncebox.core.outbox.OutboxPropertiesHolder.EventPropertiesHolder;
 import io.github.inbox.order.support.CapturedLogs;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,11 +55,13 @@ class EventReplayerUnitTest {
     @Mock
     private KafkaTemplate<String, String> kafkaTemplate;
 
+    private SimpleMeterRegistry meters;
     private EventReplayer tested;
 
     @BeforeEach
     void setUp() {
-        tested = new EventReplayer(publishedEvents, outboxProperties, kafkaTemplate, Duration.ofSeconds(5));
+        meters = new SimpleMeterRegistry();
+        tested = replayer(Duration.ofSeconds(5));
     }
 
     @Test
@@ -88,6 +92,22 @@ class EventReplayerUnitTest {
                 .containsEntry("oncebox_event_id", CREATED_ID.toString())
                 .containsEntry("oncebox_event_type", "order-created")
                 .containsEntry("oncebox_event_payload_type", "io.github.inbox.contract.OrderCreatedEvent");
+    }
+
+    @Test
+    @DisplayName("UT replay() when the broker acknowledges should count each event under its type")
+    void replay_whenBrokerAcknowledges_shouldCountEachEventUnderItsType() {
+        // given
+        givenLogged(created(), cancelled());
+        givenTopicOfEveryType();
+        givenBrokerAcknowledges();
+
+        // when
+        tested.replay(List.of(CREATED_ID, CANCELLED_ID));
+
+        // then
+        assertThat(replays("order-created")).isEqualTo(1.0);
+        assertThat(replays("order-cancelled")).isEqualTo(1.0);
     }
 
     @Test
@@ -214,6 +234,7 @@ class EventReplayerUnitTest {
                 .hasMessage("Could not send replayed event " + CREATED_ID)
                 .hasCause(producerFailure);
         verify(kafkaTemplate, times(1)).send(any(Message.class));
+        assertThat(meters.find(EventReplayMetrics.EVENT_REPLAYS).counters()).isEmpty();
     }
 
     @Test
@@ -237,8 +258,8 @@ class EventReplayerUnitTest {
     }
 
     @Test
-    @DisplayName("UT replay() when the broker refuses a record should not log the event as replayed")
-    void replay_whenBrokerRefusesRecord_shouldLogNothing() {
+    @DisplayName("UT replay() when the broker refuses a record should neither log nor count it as replayed")
+    void replay_whenBrokerRefusesRecord_shouldNeitherLogNorCount() {
         // given
         givenLogged(created());
         givenTopicOfEveryType();
@@ -255,13 +276,14 @@ class EventReplayerUnitTest {
 
         // then
         assertThat(lines).isEmpty();
+        assertThat(meters.find(EventReplayMetrics.EVENT_REPLAYS).counters()).isEmpty();
     }
 
     @Test
     @DisplayName("UT replay() when the broker does not acknowledge within the send timeout should fail")
     void replay_whenBrokerDoesNotAcknowledgeInTime_shouldThrowEventReplayFailed() {
         // given
-        tested = new EventReplayer(publishedEvents, outboxProperties, kafkaTemplate, Duration.ofMillis(1));
+        tested = replayer(Duration.ofMillis(1));
         givenLogged(created());
         givenTopicOfEveryType();
         when(kafkaTemplate.send(any(Message.class))).thenReturn(new CompletableFuture<>());
@@ -270,6 +292,20 @@ class EventReplayerUnitTest {
         assertThatThrownBy(() -> tested.replay(List.of(CREATED_ID)))
                 .isInstanceOf(EventReplayFailedException.class)
                 .hasMessage("The broker did not acknowledge every replayed event within PT0.001S");
+        assertThat(meters.find(EventReplayMetrics.EVENT_REPLAYS).counters()).isEmpty();
+    }
+
+    private EventReplayer replayer(Duration sendTimeout) {
+        return new EventReplayer(publishedEvents, outboxProperties, kafkaTemplate, new EventReplayMetrics(meters),
+                sendTimeout);
+    }
+
+    private double replays(String eventType) {
+        Counter counter = meters.find(EventReplayMetrics.EVENT_REPLAYS)
+                .tag(EventReplayMetrics.EVENT_TYPE_TAG, eventType)
+                .counter();
+        assertThat(counter).as("counter of %s", eventType).isNotNull();
+        return counter.count();
     }
 
     private void givenLogged(PublishedEventEntity... events) {

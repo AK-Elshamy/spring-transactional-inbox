@@ -55,15 +55,18 @@ public class EventReplayer {
     private final PublishedEventRepository publishedEvents;
     private final OutboxPropertiesHolder outboxProperties;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final EventReplayMetrics metrics;
     private final Duration sendTimeout;
 
     public EventReplayer(PublishedEventRepository publishedEvents,
                          OutboxPropertiesHolder outboxProperties,
                          @Qualifier("kafkaTemplate") KafkaTemplate<String, String> kafkaTemplate,
+                         EventReplayMetrics metrics,
                          @Value("${app.event-replay.send-timeout}") Duration sendTimeout) {
         this.publishedEvents = publishedEvents;
         this.outboxProperties = outboxProperties;
         this.kafkaTemplate = kafkaTemplate;
+        this.metrics = metrics;
         this.sendTimeout = sendTimeout;
     }
 
@@ -129,8 +132,11 @@ public class EventReplayer {
             throw new EventReplayFailedException(
                     "The broker did not acknowledge every replayed event within %s".formatted(sendTimeout), e);
         }
-        replayed.forEach(event -> log.info(fields(event), "Event {} of type {} replayed to {}",
-                event.eventId(), event.eventType(), event.topic()));
+        for (ReplayedEvent event : replayed) {
+            metrics.replayed(event.eventType());
+            log.info(fields(event), "Event {} of type {} replayed to {}", event.eventId(), event.eventType(),
+                    event.topic());
+        }
     }
 
     private static String topic(Map<String, EventPropertiesHolder> eventTypes, PublishedEventEntity event) {
