@@ -36,10 +36,18 @@ public final class RecordingKafkaConsumer implements AutoCloseable {
      * Polls once and returns the record whose header {@code header} has the value {@code value}, if seen so far.
      */
     public Optional<ConsumerRecord<String, String>> findByHeader(String header, String value) {
+        return findAllByHeader(header, value).stream().findFirst();
+    }
+
+    /**
+     * Polls once and returns every record seen so far whose header {@code header} has the value {@code value}, in
+     * the order they were read.
+     */
+    public List<ConsumerRecord<String, String>> findAllByHeader(String header, String value) {
         consumer.poll(Duration.ofMillis(200)).forEach(seen::add);
         return seen.stream()
                 .filter(record -> value.equals(header(record, header)))
-                .findFirst();
+                .toList();
     }
 
     public static String header(ConsumerRecord<String, String> record, String name) {
