@@ -23,6 +23,7 @@ public final class ObservabilityVocabulary {
 
     public static final String ORDER_CREATED = "order.created";
     public static final String ORDER_CANCELLED = "order.cancelled";
+    public static final String EVENT_REPLAYED = "event.replayed";
 
     public static final String INBOX_EVENT_CONSUMED = "inbox.event.consumed";
     public static final String INBOX_EVENT_SKIPPED = "inbox.event.skipped";
@@ -36,7 +37,7 @@ public final class ObservabilityVocabulary {
             KAFKA_TOPIC, KAFKA_PARTITION, KAFKA_OFFSET
     );
 
-    public static final List<String> ORDER_SERVICE_ACTIONS = List.of(ORDER_CREATED, ORDER_CANCELLED);
+    public static final List<String> ORDER_SERVICE_ACTIONS = List.of(ORDER_CREATED, ORDER_CANCELLED, EVENT_REPLAYED);
 
     /**
      * Actions every consumer writes around the inbox: the event was handled, was a repeat and skipped, or failed

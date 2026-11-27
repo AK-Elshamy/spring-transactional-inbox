@@ -91,6 +91,8 @@ app:
   version: '@project.version@'
   instance-id: ${HOSTNAME:local}
   environment: ${DEPLOY_ENV:local}
+  event-replay:
+    send-timeout: 10s
   logging:
     json:
       enabled: ${LOG_JSON_ENABLED:false}
