@@ -2,30 +2,33 @@
 
 All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
+to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again
-  under their original id and headers, so consumers skip what they have consumed; replays are logged as
+- Early cancellation handling in `notification-service`: records cancelled orders in `cancelled_orders` and skips
+  sending the confirmation e-mail when `OrderCancelledEvent` arrives before `OrderCreatedEvent`
+  (@AK-Elshamy)
+- Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again under their
+  original id and headers, so consumers skip what they have consumed; replays are logged as
   `event.replayed` and counted in `event_replays_total` (#76, #77, #78, #79, #80, @dmitriy-iliyov)
 - Send timing in `notification-service`: `notifications.send.duration` times each SMTP send, tagged
-  `outcome=sent` or `outcome=failed`, with a percentile histogram so Prometheus can compute p95
-  (#43, @trangb2306688-create)
-- A redelivered event whose send failed once does not retry the e-mail — the inbox already recorded it,
-  confirming the at-most-once guarantee with an integration test (#45, @Nip27)
-- Batch listener in `notification-service`: consumes order events in batches of up to 50 records, routing
-  malformed or unsupported records individually to `orders.events.DLT` (#24, @Nip27)
-- Sender address validation at startup: `notification.mail.from` must be non-blank and a valid e-mail address;
-  invalid configuration prevents `notification-service` from starting (#23, @demonipun)
-- Prometheus metrics in every service: `/actuator/prometheus` with the oncebox inbox and outbox meters, orders
-  placed and cancelled, loyalty points accrued and reverted, confirmations sent and failed; health with liveness
-  and readiness groups (@dmitriy-iliyov)
-- Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped /
-  failed events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
+  `outcome=sent` or `outcome=failed`, with a percentile histogram so Prometheus can compute p95 (#43,
+  @trangb2306688-create)
+- A redelivered event whose send failed once does not retry the e-mail — the inbox already recorded it, confirming the
+  at-most-once guarantee with an integration test (#45, @Nip27)
+- Batch listener in `notification-service`: consumes order events in batches of up to 50 records, routing malformed or
+  unsupported records individually to `orders.events.DLT` (#24, @Nip27)
+- Sender address validation at startup: `notification.mail.from` must be non-blank and a valid e-mail address; invalid
+  configuration prevents `notification-service` from starting (#23, @demonipun)
+- Prometheus metrics in every service: `/actuator/prometheus` with the oncebox inbox and outbox meters, orders placed
+  and cancelled, loyalty points accrued and reverted, confirmations sent and failed; health with liveness and readiness
+  groups (@dmitriy-iliyov)
+- Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped / failed
+  events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
 
 ### Changed
 
