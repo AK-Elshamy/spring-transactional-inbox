@@ -24,11 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OrderConfirmationMailerUnitTest {
@@ -42,14 +38,23 @@ class OrderConfirmationMailerUnitTest {
     @Mock
     private NotificationRepository notifications;
 
+    @Mock
+    private CancelledOrderRepository cancelledOrders;
+
     private SimpleMeterRegistry meters;
     private OrderConfirmationMailer tested;
+
+    private static OrderCreatedEvent order() {
+        return new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
+            List.of(new OrderLine("sku-1", 2, new BigDecimal("10.50"))), new BigDecimal("21.00"), "EUR", NOW);
+    }
 
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
-        tested = new OrderConfirmationMailer(mailSender, notifications, new MailProperties("orders@example.com"),
-                new NotificationMetrics(meters), Clock.fixed(NOW, ZoneOffset.UTC));
+        tested = new OrderConfirmationMailer(mailSender, notifications, cancelledOrders,
+            new MailProperties("orders@example.com"), new NotificationMetrics(meters),
+            Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -81,7 +86,7 @@ class OrderConfirmationMailerUnitTest {
 
         // when / then
         assertThatThrownBy(() -> tested.sendConfirmation(EVENT_ID, order()))
-                .isInstanceOf(MailSendException.class);
+            .isInstanceOf(MailSendException.class);
         verify(notifications, never()).save(any());
         assertThat(count(NotificationMetrics.NOTIFICATIONS_FAILED)).isEqualTo(1.0);
         assertThat(count(NotificationMetrics.NOTIFICATIONS_SENT)).isZero();
@@ -100,6 +105,22 @@ class OrderConfirmationMailerUnitTest {
         verifyNoInteractions(mailSender);
         verify(notifications, never()).save(any());
         assertThat(count(NotificationMetrics.NOTIFICATIONS_SENT)).isZero();
+    }
+
+    @Test
+    @DisplayName("UT sendConfirmation() when the order was already cancelled should send nothing")
+    void sendConfirmation_whenOrderWasAlreadyCancelled_shouldSendNothing() {
+        // given
+        when(cancelledOrders.existsByOrderId(7L)).thenReturn(true);
+
+        // when
+        tested.sendConfirmation(EVENT_ID, order());
+
+        // then
+        verifyNoInteractions(mailSender);
+        verify(notifications, never()).save(any());
+        assertThat(count(NotificationMetrics.NOTIFICATIONS_SENT)).isZero();
+        assertThat(count(NotificationMetrics.NOTIFICATIONS_FAILED)).isZero();
     }
 
     @Test
@@ -143,17 +164,12 @@ class OrderConfirmationMailerUnitTest {
 
     private long timings(String outcome) {
         return meters.get(NotificationMetrics.NOTIFICATIONS_SEND_DURATION)
-                .tag(NotificationMetrics.OUTCOME, outcome)
-                .timer()
-                .count();
+            .tag(NotificationMetrics.OUTCOME, outcome)
+            .timer()
+            .count();
     }
 
     private double count(String meter) {
         return meters.get(meter).counter().count();
-    }
-
-    private static OrderCreatedEvent order() {
-        return new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
-                List.of(new OrderLine("sku-1", 2, new BigDecimal("10.50"))), new BigDecimal("21.00"), "EUR", NOW);
     }
 }

@@ -1,33 +1,21 @@
 package io.github.inbox.notification.flow;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.inbox.contract.EventTypes;
-import io.github.inbox.contract.OrderCancelledEvent;
-import io.github.inbox.contract.OrderCreatedEvent;
-import io.github.inbox.contract.OrderLine;
-import io.github.inbox.contract.Topics;
-import io.github.inbox.notification.support.ApplicationIntegrationTest;
-import io.github.inbox.notification.support.Containers;
-import io.github.inbox.notification.support.MailServer;
-import io.github.inbox.notification.support.OrderEventSender;
-import io.github.inbox.notification.support.RecordingKafkaConsumer;
+import io.github.inbox.contract.*;
+import io.github.inbox.notification.support.*;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.reset;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static io.github.inbox.notification.support.Await.awaitAtMost;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
 /**
  * Order events sent to Kafka as the outbox sends them, consumed through the at-most-once inbox. Every case mails a
@@ -47,13 +38,11 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
 
     private static final AtomicLong IDS = new AtomicLong(1_000);
     private static final Instant NOW = Instant.parse("2026-11-14T10:00:00Z");
-
-    @MockitoSpyBean
-    private JavaMailSender mailSender;
-
     private final JdbcTemplate jdbc;
     private final OrderEventSender sender;
     private final KafkaListenerEndpointRegistry registry;
+    @MockitoSpyBean
+    private JavaMailSender mailSender;
     private RecordingKafkaConsumer deadLetters;
 
     OrderConfirmationInboxIntegrationTest(JdbcTemplate jdbc,
@@ -63,6 +52,11 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         this.jdbc = jdbc;
         this.sender = new OrderEventSender(kafkaTemplate, objectMapper);
         this.registry = registry;
+    }
+
+    private static OrderCreatedEvent created(long orderId, String recipient) {
+        return new OrderCreatedEvent(orderId, 42L, recipient,
+            List.of(new OrderLine("sku-1", 2, new BigDecimal("10.50"))), new BigDecimal("21.00"), "EUR", NOW);
     }
 
     @BeforeEach
@@ -89,8 +83,8 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         OrderCreatedEvent event = created(orderId, recipient);
 
         doThrow(new MailSendException("mail server refused"))
-                .doCallRealMethod()
-                .when(mailSender).send(any(SimpleMailMessage.class));
+            .doCallRealMethod()
+            .when(mailSender).send(any(SimpleMailMessage.class));
 
         // when - the failing event, then a valid one on the same partition
         sender.send(eventId, EventTypes.ORDER_CREATED, recipient, event);
@@ -163,7 +157,7 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
             sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
             sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
             sender.send(UUID.randomUUID(), EventTypes.ORDER_CREATED, samePartition,
-                    created(IDS.incrementAndGet(), marker));
+                created(IDS.incrementAndGet(), marker));
         } finally {
             resumeListener();
         }
@@ -193,7 +187,7 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         // batch 2
         sender.send(eventId, EventTypes.ORDER_CREATED, samePartition, event);
         sender.send(UUID.randomUUID(), EventTypes.ORDER_CREATED, samePartition,
-                created(IDS.incrementAndGet(), marker));
+            created(IDS.incrementAndGet(), marker));
 
         // then
         awaitAtMost().until(() -> MailServer.receivedBy(marker).size() == 1);
@@ -258,7 +252,7 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         // then
         awaitAtMost().until(() -> isInInbox(eventId));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM notifications WHERE order_id = ?", Long.class, orderId))
-                .isZero();
+            .isZero();
     }
 
     @Test
@@ -285,6 +279,74 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         assertThat(notificationsOf(eventId)).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("IT order-cancelled before order-created should skip confirmation e-mail")
+    void orderCancelled_whenArrivesBeforeOrderCreated_shouldSkipConfirmation() {
+        // given
+        long orderId = IDS.incrementAndGet();
+        String recipient = "customer-%d@example.com".formatted(orderId);
+        String samePartition = recipient;
+        UUID cancelledEventId = UUID.randomUUID();
+        UUID createdEventId = UUID.randomUUID();
+
+        // when - cancellation arrives first, then creation on the same partition
+        sender.send(cancelledEventId, EventTypes.ORDER_CANCELLED, samePartition,
+            new OrderCancelledEvent(orderId, 42L, "changed mind", NOW));
+        sender.send(createdEventId, EventTypes.ORDER_CREATED, samePartition, created(orderId, recipient));
+
+        // then - wait until both events are recorded in inbox, then assert no mail was sent
+        awaitAtMost().until(() -> isInInbox(cancelledEventId) && isInInbox(createdEventId));
+        assertThat(cancelledCountOf(orderId)).isEqualTo(1);
+        assertThat(MailServer.receivedBy(recipient)).isEmpty();
+        assertThat(notificationsOf(createdEventId)).isZero();
+    }
+
+    @Test
+    @DisplayName("IT order-created before order-cancelled should send confirmation and record cancellation")
+    void orderCreated_whenFollowedByOrderCancelled_shouldSendConfirmationAndRecordCancellation() {
+        // given
+        long orderId = IDS.incrementAndGet();
+        String recipient = "customer-%d@example.com".formatted(orderId);
+        String samePartition = recipient;
+        UUID createdEventId = UUID.randomUUID();
+        UUID cancelledEventId = UUID.randomUUID();
+
+        // when
+        sender.send(createdEventId, EventTypes.ORDER_CREATED, samePartition, created(orderId, recipient));
+        awaitAtMost().until(() -> MailServer.receivedBy(recipient).size() == 1);
+
+        sender.send(cancelledEventId, EventTypes.ORDER_CANCELLED, samePartition,
+            new OrderCancelledEvent(orderId, 42L, "changed mind", NOW));
+
+        // then
+        awaitAtMost().until(() -> isInInbox(cancelledEventId));
+        assertThat(cancelledCountOf(orderId)).isEqualTo(1);
+        assertThat(MailServer.receivedBy(recipient)).hasSize(1);
+        assertThat(notificationsOf(createdEventId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("IT order-cancelled when delivered twice under different event ids should stay idempotent")
+    void orderCancelled_whenDeliveredTwiceWithDifferentIds_shouldRecordOnceWithoutError() {
+        // given
+        long orderId = IDS.incrementAndGet();
+        UUID firstCancelledId = UUID.randomUUID();
+        UUID secondCancelledId = UUID.randomUUID();
+
+        // when - simulate two distinct cancellation events (e.g. after inbox TTL cleanup)
+        sender.send(firstCancelledId, EventTypes.ORDER_CANCELLED,
+            new OrderCancelledEvent(orderId, 42L, "first", NOW));
+        awaitAtMost().until(() -> isInInbox(firstCancelledId));
+
+        sender.send(secondCancelledId, EventTypes.ORDER_CANCELLED,
+            new OrderCancelledEvent(orderId, 42L, "replay", NOW.plusSeconds(10)));
+
+        // then
+        awaitAtMost().until(() -> isInInbox(secondCancelledId));
+        assertThat(cancelledCountOf(orderId)).isEqualTo(1);
+        assertThat(deadLetters.findByPayloadField("orderId", orderId)).isEmpty();
+    }
+
     private void pauseListener() {
         registry.getListenerContainers().forEach(MessageListenerContainer::pause);
         awaitAtMost().until(() -> registry.getListenerContainers().stream().allMatch(MessageListenerContainer::isContainerPaused));
@@ -302,8 +364,7 @@ class OrderConfirmationInboxIntegrationTest extends ApplicationIntegrationTest {
         return jdbc.queryForObject("SELECT count(*) FROM inbox_events WHERE id = ?", Long.class, eventId) == 1;
     }
 
-    private static OrderCreatedEvent created(long orderId, String recipient) {
-        return new OrderCreatedEvent(orderId, 42L, recipient,
-                List.of(new OrderLine("sku-1", 2, new BigDecimal("10.50"))), new BigDecimal("21.00"), "EUR", NOW);
+    private long cancelledCountOf(long orderId) {
+        return jdbc.queryForObject("SELECT count(*) FROM cancelled_orders WHERE order_id = ?", Long.class, orderId);
     }
 }

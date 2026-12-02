@@ -29,28 +29,51 @@ public class OrderConfirmationMailer {
 
     private final JavaMailSender mailSender;
     private final NotificationRepository notifications;
+    private final CancelledOrderRepository cancelledOrders;
     private final MailProperties properties;
     private final NotificationMetrics metrics;
     private final Clock clock;
 
     public OrderConfirmationMailer(JavaMailSender mailSender,
                                    NotificationRepository notifications,
+                                   CancelledOrderRepository cancelledOrders,
                                    MailProperties properties,
                                    NotificationMetrics metrics,
                                    Clock clock) {
         this.mailSender = mailSender;
         this.notifications = notifications;
+        this.cancelledOrders = cancelledOrders;
         this.properties = properties;
         this.metrics = metrics;
         this.clock = clock;
     }
 
+    static String subject(OrderCreatedEvent order) {
+        return "Your order %d is confirmed".formatted(order.orderId());
+    }
+
+    private static String body(OrderCreatedEvent order) {
+        StringBuilder text = new StringBuilder("Thank you for your order %d.%n%n".formatted(order.orderId()));
+        for (OrderLine line : order.lines()) {
+            text.append("%d x %s at %s %s%n".formatted(
+                line.quantity(), line.productId(), line.unitPrice().toPlainString(), order.currency()));
+        }
+        text.append("%nTotal: %s %s%n".formatted(order.totalAmount().toPlainString(), order.currency()));
+        return text.toString();
+    }
+
     public void sendConfirmation(UUID eventId, OrderCreatedEvent order) {
         if (notifications.existsByEventId(eventId)) {
             log.info("Confirmation of order {} was already sent for event {}, not sending it again",
-                    order.orderId(), eventId);
+                order.orderId(), eventId);
             return;
         }
+        if (cancelledOrders.existsByOrderId(order.orderId())) {
+            log.info("Order {} was already cancelled, skipping confirmation e-mail for event {}",
+                order.orderId(), eventId);
+            return;
+        }
+
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(properties.from());
         message.setTo(order.customerEmail());
@@ -67,20 +90,6 @@ public class OrderConfirmationMailer {
         metrics.sendSucceeded(timing);
         metrics.sent();
         notifications.save(new NotificationEntity(eventId, order.orderId(), order.customerEmail(), message.getSubject(),
-                clock.instant()));
-    }
-
-    static String subject(OrderCreatedEvent order) {
-        return "Your order %d is confirmed".formatted(order.orderId());
-    }
-
-    private static String body(OrderCreatedEvent order) {
-        StringBuilder text = new StringBuilder("Thank you for your order %d.%n%n".formatted(order.orderId()));
-        for (OrderLine line : order.lines()) {
-            text.append("%d x %s at %s %s%n".formatted(
-                    line.quantity(), line.productId(), line.unitPrice().toPlainString(), order.currency()));
-        }
-        text.append("%nTotal: %s %s%n".formatted(order.totalAmount().toPlainString(), order.currency()));
-        return text.toString();
+            clock.instant()));
     }
 }

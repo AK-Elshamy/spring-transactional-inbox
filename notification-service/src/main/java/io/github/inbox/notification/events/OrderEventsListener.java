@@ -6,6 +6,7 @@ import io.github.dmitriyiliyov.oncebox.starter.inbox.NonTransactionalConsumer;
 import io.github.inbox.contract.OrderCancelledEvent;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.Topics;
+import io.github.inbox.notification.mail.CancelledOrderRepository;
 import io.github.inbox.notification.mail.OrderConfirmationMailer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,9 +33,14 @@ public class OrderEventsListener {
     private final IdempotentConsumer inbox;
     private final OrderConfirmationMailer mailer;
 
-    public OrderEventsListener(@NonTransactionalConsumer IdempotentConsumer inbox, OrderConfirmationMailer mailer) {
+    private final CancelledOrderRepository cancelledOrders;
+
+    public OrderEventsListener(@NonTransactionalConsumer IdempotentConsumer inbox,
+                               OrderConfirmationMailer mailer,
+                               CancelledOrderRepository cancelledOrders) {
         this.inbox = inbox;
         this.mailer = mailer;
+        this.cancelledOrders = cancelledOrders;
     }
 
     @KafkaListener(topics = Topics.ORDER_EVENTS, containerFactory = "inboxKafkaListenerContainerFactory")
@@ -82,7 +88,10 @@ public class OrderEventsListener {
     private void handle(Message<?> message) {
         switch (message.getPayload()) {
             case OrderCreatedEvent created -> mailer.sendConfirmation(eventId(message), created);
-            case OrderCancelledEvent cancelled -> log.debug("Order {} cancelled, no e-mail to send", cancelled.orderId());
+            case OrderCancelledEvent cancelled -> {
+                cancelledOrders.insertIfAbsent(cancelled.orderId(), cancelled.cancelledAt());
+                log.debug("Order {} cancelled, recorded cancellation and skipping e-mail", cancelled.orderId());
+            }
             default -> throw new UnsupportedEventException(message.getPayload());
         }
     }

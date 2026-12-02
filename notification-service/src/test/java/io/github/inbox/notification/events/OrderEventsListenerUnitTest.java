@@ -3,6 +3,7 @@ package io.github.inbox.notification.events;
 import io.github.inbox.contract.OrderCancelledEvent;
 import io.github.inbox.contract.OrderCreatedEvent;
 import io.github.inbox.contract.OrderLine;
+import io.github.inbox.notification.mail.CancelledOrderRepository;
 import io.github.inbox.notification.mail.OrderConfirmationMailer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -21,9 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OrderEventsListenerUnitTest {
@@ -36,29 +35,38 @@ class OrderEventsListenerUnitTest {
     @Mock
     private OrderConfirmationMailer mailer;
 
+    @Mock
+    private CancelledOrderRepository cancelledOrders;
+
     private PassThroughIdempotentConsumer inbox;
     private OrderEventsListener tested;
+
+    private static Message<?> message(UUID eventId, Object payload) {
+        return MessageBuilder.withPayload(payload)
+            .setHeader("oncebox_event_id", eventId.toString())
+            .build();
+    }
 
     @BeforeEach
     void setUp() {
         inbox = new PassThroughIdempotentConsumer();
-        tested = new OrderEventsListener(inbox, mailer);
+        tested = new OrderEventsListener(inbox, mailer, cancelledOrders);
     }
 
     @Test
-    @DisplayName("UT onOrderEvent() when a mixed batch arrives should send confirmations for created and skip cancelled")
-    void onOrderEvent_whenMixedBatchArrives_shouldSendConfirmationsForCreatedAndSkipCancelled() {
+    @DisplayName("UT onOrderEvent() when a mixed batch arrives should send confirmations for created and record cancelled")
+    void onOrderEvent_whenMixedBatchArrives_shouldSendConfirmationsForCreatedAndRecordCancelled() {
         // given
         OrderCreatedEvent created1 = new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
-                List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
+            List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
         OrderCancelledEvent cancelled = new OrderCancelledEvent(8L, 43L, null, NOW);
         OrderCreatedEvent created2 = new OrderCreatedEvent(9L, 44L, "john.doe@example.com",
-                List.of(new OrderLine("sku-2", 2, BigDecimal.TWO)), BigDecimal.TWO, "EUR", NOW);
+            List.of(new OrderLine("sku-2", 2, BigDecimal.TWO)), BigDecimal.TWO, "EUR", NOW);
 
         List<Message<?>> batch = List.of(
-                message(EVENT_ID_1, created1),
-                message(EVENT_ID_2, cancelled),
-                message(EVENT_ID_3, created2)
+            message(EVENT_ID_1, created1),
+            message(EVENT_ID_2, cancelled),
+            message(EVENT_ID_3, created2)
         );
 
         // when
@@ -66,8 +74,9 @@ class OrderEventsListenerUnitTest {
 
         // then
         verify(mailer).sendConfirmation(EVENT_ID_1, created1);
+        verify(cancelledOrders).insertIfAbsent(8L, NOW);
         verify(mailer).sendConfirmation(EVENT_ID_3, created2);
-        verifyNoMoreInteractions(mailer);
+        verifyNoMoreInteractions(mailer, cancelledOrders);
         assertThat(inbox.consumedIds()).containsExactly(EVENT_ID_1, EVENT_ID_2, EVENT_ID_3);
     }
 
@@ -76,23 +85,24 @@ class OrderEventsListenerUnitTest {
     void onOrderEvent_whenEventIdIsNotUuidAtIndex2_shouldFailBatchAtIndex2() {
         // given
         OrderCreatedEvent created1 = new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
-                List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
+            List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
         OrderCancelledEvent cancelled = new OrderCancelledEvent(8L, 43L, null, NOW);
         Message<?> badId = MessageBuilder.withPayload("{}").setHeader("oncebox_event_id", "not-a-uuid").build();
 
         List<Message<?>> batch = List.of(
-                message(EVENT_ID_1, created1),
-                message(EVENT_ID_2, cancelled),
-                badId
+            message(EVENT_ID_1, created1),
+            message(EVENT_ID_2, cancelled),
+            badId
         );
 
         // when / then
         assertThatThrownBy(() -> tested.onOrderEvent(batch))
-                .isInstanceOf(BatchListenerFailedException.class)
-                .hasCauseInstanceOf(MalformedEventException.class)
-                .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isEqualTo(2));
+            .isInstanceOf(BatchListenerFailedException.class)
+            .hasCauseInstanceOf(MalformedEventException.class)
+            .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isEqualTo(2));
 
         verify(mailer).sendConfirmation(EVENT_ID_1, created1);
+        verify(cancelledOrders).insertIfAbsent(8L, NOW);
         assertThat(inbox.consumedIds()).containsExactly(EVENT_ID_1, EVENT_ID_2);
     }
 
@@ -101,23 +111,24 @@ class OrderEventsListenerUnitTest {
     void onOrderEvent_whenEventIdHeaderIsMissingAtIndex2_shouldFailBatchAtIndex2() {
         // given
         OrderCreatedEvent created1 = new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
-                List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
+            List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
         OrderCancelledEvent cancelled = new OrderCancelledEvent(8L, 43L, null, NOW);
         Message<?> missingId = MessageBuilder.withPayload("{}").build();
 
         List<Message<?>> batch = List.of(
-                message(EVENT_ID_1, created1),
-                message(EVENT_ID_2, cancelled),
-                missingId
+            message(EVENT_ID_1, created1),
+            message(EVENT_ID_2, cancelled),
+            missingId
         );
 
         // when / then
         assertThatThrownBy(() -> tested.onOrderEvent(batch))
-                .isInstanceOf(BatchListenerFailedException.class)
-                .hasCauseInstanceOf(MalformedEventException.class)
-                .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isEqualTo(2));
+            .isInstanceOf(BatchListenerFailedException.class)
+            .hasCauseInstanceOf(MalformedEventException.class)
+            .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isEqualTo(2));
 
         verify(mailer).sendConfirmation(EVENT_ID_1, created1);
+        verify(cancelledOrders).insertIfAbsent(8L, NOW);
         assertThat(inbox.consumedIds()).containsExactly(EVENT_ID_1, EVENT_ID_2);
     }
 
@@ -129,11 +140,11 @@ class OrderEventsListenerUnitTest {
 
         // when / then
         assertThatThrownBy(() -> tested.onOrderEvent(List.of(unknown)))
-                .isInstanceOf(BatchListenerFailedException.class)
-                .hasCauseInstanceOf(UnsupportedEventException.class)
-                .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isZero());
+            .isInstanceOf(BatchListenerFailedException.class)
+            .hasCauseInstanceOf(UnsupportedEventException.class)
+            .satisfies(ex -> assertThat(((BatchListenerFailedException) ex).getIndex()).isZero());
 
-        verifyNoInteractions(mailer);
+        verifyNoInteractions(mailer, cancelledOrders);
         assertThat(inbox.consumedIds()).isEmpty();
     }
 
@@ -142,7 +153,7 @@ class OrderEventsListenerUnitTest {
     void onOrderEvents_whenBatchArrives_shouldDelegateToOnOrderEvent() {
         // given
         OrderCreatedEvent created = new OrderCreatedEvent(7L, 42L, "jane.doe@example.com",
-                List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
+            List.of(new OrderLine("sku-1", 1, BigDecimal.TEN)), BigDecimal.TEN, "EUR", NOW);
         List<Message<?>> batch = List.of(message(EVENT_ID_1, created));
 
         // when
@@ -151,11 +162,5 @@ class OrderEventsListenerUnitTest {
         // then
         verify(mailer).sendConfirmation(EVENT_ID_1, created);
         assertThat(inbox.consumedIds()).containsExactly(EVENT_ID_1);
-    }
-
-    private static Message<?> message(UUID eventId, Object payload) {
-        return MessageBuilder.withPayload(payload)
-                .setHeader("oncebox_event_id", eventId.toString())
-                .build();
     }
 }
