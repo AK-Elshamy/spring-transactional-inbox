@@ -10,7 +10,7 @@
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5-brightgreen?logo=springboot)](https://spring.io/projects/spring-boot)
 [![Kafka](https://img.shields.io/badge/Kafka-at--least--once-black?logo=apachekafka)](https://kafka.apache.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-inbox%20store-336791?logo=postgresql)](https://www.postgresql.org/)
-[![Built on oncebox](https://img.shields.io/badge/built%20on-oncebox-6f42c1)](https://github.com/dmitriy-iliyov/oncebox)
+[![Built on oncebox](https://img.shields.io/badge/built%20on-oncebox%202.0.0-6f42c1)](https://github.com/dmitriy-iliyov/oncebox)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 </div>
@@ -24,7 +24,7 @@ This repository is a set of Spring Boot services where that cannot happen. Every
 producer side a **transactional outbox** makes sure an event exists exactly when the change that caused it is
 committed - never before, never lost.
 
-> 🧩 **Built on [oncebox](https://github.com/dmitriy-iliyov/oncebox)** - a transactional outbox and inbox for
+> 🧩 **Built on [oncebox](https://github.com/dmitriy-iliyov/oncebox) `2.0.0`** - a transactional outbox and inbox for
 > Spring Boot: polling publication to Kafka or RabbitMQ with retries and a DLQ, and idempotent consumption with
 > effectively-once and at-most-once modes. Every service here runs on it: the outbox in `order-service`, the inbox in
 > `loyalty-service` and `notification-service`.
@@ -356,7 +356,9 @@ consumer saw it again and when.
 ## 📈 Metrics
 
 Every service exposes `/actuator/prometheus`, plus `/actuator/health` with the `liveness` and `readiness` groups.
-The inbox and outbox meters come from oncebox (`oncebox-metrics`); the business meters are the services' own.
+The inbox and outbox meters come from oncebox (`oncebox-metrics`); the business meters are the services' own. Every
+meter carries the common tag `application=<spring.application.name>` (`order-service`, `loyalty-service`, or
+`notification-service`), so series stay distinct outside Prometheus scrape jobs.
 
 | Meter | Service | What it counts |
 |-------|---------|----------------|

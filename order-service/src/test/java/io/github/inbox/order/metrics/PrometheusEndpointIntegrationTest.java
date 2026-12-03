@@ -49,7 +49,7 @@ class PrometheusEndpointIntegrationTest extends ApplicationIntegrationTest {
 
         // when / then
         awaitAtMost().untilAsserted(() -> assertThat(scrape())
-                .contains("orders_placed_total")
+                .contains("orders_placed_total{application=\"order-service\"}")
                 .containsPattern("outbox_events_rate_total\\{[^}]*event_type=\"order-created\"")
                 .contains("outbox_events_by_status")
                 .contains("oncebox_task_processing_duration_seconds"));

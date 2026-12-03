@@ -9,9 +9,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Early cancellation handling in `notification-service`: records cancelled orders in `cancelled_orders` and skips
-  sending the confirmation e-mail when `OrderCancelledEvent` arrives before `OrderCreatedEvent`
-  (@AK-Elshamy)
+- Early cancellation handling in `notification-service`: records cancelled orders in `cancelled_orders` and
+  skips sending the confirmation e-mail when `OrderCancelledEvent` arrives before `OrderCreatedEvent`
+  (#102, @AK-Elshamy)
+- Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
+  `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
+- OpenAPI documentation and Swagger UI in `notification-service` (`/v3/api-docs` and `/swagger-ui.html`,
+  disabled in `prod`), documenting `GET /api/v1/notifications` and `400` RFC 9457 `Problem` responses
+  (#56, @aryankumar1717)
 - JSON round-trip tests for order events cover timestamps, decimal scale and nullable cancellation reasons (#65, @hnln9063)
 - Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again under their
   original id and headers, so consumers skip what they have consumed; replays are logged as
@@ -35,6 +40,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
+- Documented the oncebox version in the README (#104, @StarpawsLabs)
 
 ## [0.1.0] - 2026-11-14
 

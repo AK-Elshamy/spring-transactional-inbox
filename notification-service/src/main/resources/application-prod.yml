@@ -6,3 +6,9 @@ app:
   logging:
     json:
       enabled: ${LOG_JSON_ENABLED:true}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
