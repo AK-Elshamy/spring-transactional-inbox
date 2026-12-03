@@ -12,6 +12,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Early cancellation handling in `notification-service`: records cancelled orders in `cancelled_orders` and skips
   sending the confirmation e-mail when `OrderCancelledEvent` arrives before `OrderCreatedEvent`
   (@AK-Elshamy)
+- JSON round-trip tests for order events cover timestamps, decimal scale and nullable cancellation reasons (#65, @hnln9063)
 - Event replay in `order-service`: `POST /api/v1/admin/event-replays` sends published events to Kafka again under their
   original id and headers, so consumers skip what they have consumed; replays are logged as
   `event.replayed` and counted in `event_replays_total` (#76, #77, #78, #79, #80, @dmitriy-iliyov)
