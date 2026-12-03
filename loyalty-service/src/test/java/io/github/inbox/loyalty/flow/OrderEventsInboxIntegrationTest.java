@@ -59,9 +59,9 @@ class OrderEventsInboxIntegrationTest extends ApplicationIntegrationTest {
     @MockitoSpyBean
     private PointsService pointsService;
 
-    private static final String CONSUMED = "inbox_events_total{type=\"consumed\"}";
-    private static final String DUPLICATES = "inbox_events_total{type=\"rejected_duplicates\"}";
-    private static final String POINTS_ACCRUED = "loyalty_points_accrued_total";
+    private static final String CONSUMED = "inbox_events_total{application=\"loyalty-service\",type=\"consumed\"}";
+    private static final String DUPLICATES = "inbox_events_total{application=\"loyalty-service\",type=\"rejected_duplicates\"}";
+    private static final String POINTS_ACCRUED = "loyalty_points_accrued_total{application=\"loyalty-service\"}";
 
     private final CustomerPointsRepository balances;
     private final JdbcTemplate jdbc;

@@ -356,7 +356,9 @@ consumer saw it again and when.
 ## 📈 Metrics
 
 Every service exposes `/actuator/prometheus`, plus `/actuator/health` with the `liveness` and `readiness` groups.
-The inbox and outbox meters come from oncebox (`oncebox-metrics`); the business meters are the services' own.
+The inbox and outbox meters come from oncebox (`oncebox-metrics`); the business meters are the services' own. Every
+meter carries the common tag `application=<spring.application.name>` (`order-service`, `loyalty-service`, or
+`notification-service`), so series stay distinct outside Prometheus scrape jobs.
 
 | Meter | Service | What it counts |
 |-------|---------|----------------|

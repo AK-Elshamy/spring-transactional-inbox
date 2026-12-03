@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
+  `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
 - OpenAPI documentation and Swagger UI in `notification-service` (`/v3/api-docs` and `/swagger-ui.html`,
   disabled in `prod`), documenting `GET /api/v1/notifications` and `400` RFC 9457 `Problem` responses
   (#56, @aryankumar1717)
