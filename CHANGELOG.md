@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Service-specific OpenAPI metadata in `order-service` and `loyalty-service`: API titles and descriptions, Maven project version, and Apache 2.0 license (#87, @Arpit-Seth232)
 - Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
   `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
 - OpenAPI documentation and Swagger UI in `notification-service` (`/v3/api-docs` and `/swagger-ui.html`,

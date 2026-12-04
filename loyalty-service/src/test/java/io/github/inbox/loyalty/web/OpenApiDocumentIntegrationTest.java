@@ -35,4 +35,18 @@ class OpenApiDocumentIntegrationTest extends ApplicationIntegrationTest {
                 .andExpect(jsonPath(GET_BALANCE + "['200'].content['*/*'].schema.$ref")
                         .value("#/components/schemas/PointsBalanceResponse"));
     }
+
+    @Test
+    @DisplayName("IT api-docs when requested should document loyalty API metadata")
+    void apiDocs_whenRequested_shouldDocumentLoyaltyApiMetadata() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.info.title").value("Loyalty API"))
+                .andExpect(jsonPath("$.info.description")
+                        .value("Manages customer loyalty points balances."))
+                .andExpect(jsonPath("$.info.version").value("0.1.0"))
+                .andExpect(jsonPath("$.info.license.name").value("Apache 2.0"))
+                .andExpect(jsonPath("$.info.license.url")
+                        .value("https://www.apache.org/licenses/LICENSE-2.0"));
+    }
 }
