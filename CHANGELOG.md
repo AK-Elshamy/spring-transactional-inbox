@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
 - Documented the oncebox version in the README (#104, @StarpawsLabs)
+- Moved order endpoint OpenAPI annotations to a new `OrderApi` interface, implemented by `OrderController` (#96, @atharvaajoshii)
 
 ## [0.1.0] - 2026-11-14
 
