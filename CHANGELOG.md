@@ -12,6 +12,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Early cancellation handling in `notification-service`: records cancelled orders in `cancelled_orders` and
   skips sending the confirmation e-mail when `OrderCancelledEvent` arrives before `OrderCreatedEvent`
   (#102, @AK-Elshamy)
+- Service-specific OpenAPI metadata in `order-service` and `loyalty-service`: API titles and descriptions, Maven project version, and Apache 2.0 license (#87, @Arpit-Seth232)
 - Common `application` tag on every Micrometer meter (`application=${spring.application.name}`) across
   `order-service`, `loyalty-service`, and `notification-service` (#69, @aryankumar1717)
 - OpenAPI documentation and Swagger UI in `notification-service` (`/v3/api-docs` and `/swagger-ui.html`,
@@ -41,6 +42,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
 - Documented the oncebox version in the README (#104, @StarpawsLabs)
+- Moved order endpoint OpenAPI annotations to a new `OrderApi` interface, implemented by `OrderController` (#96, @atharvaajoshii)
+- Bumped springdoc-openapi from 2.8.15 to 2.8.17 (#93, @atharvaajoshii)
 
 ## [0.1.0] - 2026-11-14
 
