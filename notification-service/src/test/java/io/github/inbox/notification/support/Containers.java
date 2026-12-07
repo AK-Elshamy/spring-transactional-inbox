@@ -11,12 +11,12 @@ import org.testcontainers.utility.DockerImageName;
 public final class Containers {
 
     public static final PostgreSQLContainer<?> POSTGRES =
-            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.6"))
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18.7"))
                     .withDatabaseName("notifications")
                     .withUsername("inbox")
                     .withPassword("inbox");
 
-    public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.1"));
+    public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.3.2"));
 
     private Containers() {
     }
