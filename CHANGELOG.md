@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Bumped GreenMail from 2.1.13 to 2.1.15 (#89, @diegorojasfaundez139)
 - Updated local infrastructure images: PostgreSQL to 18.7, Apache Kafka to 4.3.2, and Mailpit to v1.33.1; synchronized PostgreSQL and Kafka versions across all three Testcontainers classes (#94, @diegorojasfaundez139)
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
