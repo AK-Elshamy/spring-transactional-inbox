@@ -36,9 +36,25 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   groups (@dmitriy-iliyov)
 - Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped / failed
   events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
+  `outcome=sent` or `outcome=failed`, with a percentile histogram so Prometheus can compute p95
+  (#43, @trangb2306688-create)
+- A redelivered event whose send failed once does not retry the e-mail — the inbox already recorded it,
+  confirming the at-most-once guarantee with an integration test (#45, @Nip27)
+- Batch listener in `notification-service`: consumes order events in batches of up to 50 records, routing
+  malformed or unsupported records individually to `orders.events.DLT` (#24, @Nip27)
+- Sender address validation at startup: `notification.mail.from` must be non-blank and a valid e-mail address;
+  invalid configuration prevents `notification-service` from starting (#23, @demonipun)
+- Prometheus metrics in every service: `/actuator/prometheus` with the oncebox inbox and outbox meters, orders
+  placed and cancelled, loyalty points accrued and reverted, confirmations sent and failed; health with liveness
+  and readiness groups (@dmitriy-iliyov)
+- Structured JSON logs with shared field names, `X-Correlation-Id` on every request, and consumed / skipped /
+  failed events logged with their ids in `loyalty-service` (#25, @dmitriy-iliyov)
+- JSON log file integration tests in `loyalty-service` and `notification-service` verify shared service identity fields (#97, @diegorojasfaundez139)
 
 ### Changed
 
+- Bumped GreenMail from 2.1.13 to 2.1.15 (#89, @diegorojasfaundez139)
+- Updated local infrastructure images: PostgreSQL to 18.7, Apache Kafka to 4.3.2, and Mailpit to v1.33.1; synchronized PostgreSQL and Kafka versions across all three Testcontainers classes (#94, @diegorojasfaundez139)
 - Bumped the JaCoCo plugin from 0.8.14 to 0.8.16 (#19, @ahin042)
 - Bumped Spring Boot from 3.5.14 to 3.5.16 (#18, @ahin042)
 - Documented the oncebox version in the README (#104, @StarpawsLabs)
